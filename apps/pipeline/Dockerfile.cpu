@@ -1,0 +1,23 @@
+# Reuse the verified extractor and alignment environment; model weights stay external.
+ARG TF2_BASE_IMAGE
+# Sentry SDK and OpenTelemetry exporter for tools/telemetry/tf2_sentry.py: the hash-locked
+# list, pure-Python wheels only, so the site works with any Python 3.11+ in the final image.
+FROM python:3.11-slim-trixie@sha256:cce12316475d7d56d605f76e1d811d0dc4e7227f2d4afd29951521264f504ff8 AS telemetry
+COPY tools/telemetry/requirements.txt /tmp/tf2-telemetry-requirements.txt
+RUN python3 -m pip install --no-cache-dir --disable-pip-version-check --no-deps --require-hashes \
+      --only-binary=:all: --implementation py --abi none --platform any --python-version 3.11 \
+      --target /opt/tf2-telemetry/site -r /tmp/tf2-telemetry-requirements.txt && \
+    chmod -R a+rX /opt/tf2-telemetry
+COPY --chmod=0644 tools/telemetry/tf2_sentry.py /opt/tf2-telemetry/tf2_sentry.py
+FROM ${TF2_BASE_IMAGE}
+# dispatch.py passes --audio wav: refuse a base whose extractor lacks the wav feature.
+RUN tf2-extract --audio wav --help >/dev/null && tf2-extract --output-revision >/dev/null
+COPY apps/pipeline/dispatch.py /app/apps/pipeline/dispatch.py
+COPY apps/pipeline/continue.py /app/apps/pipeline/continue.py
+COPY workers/asr/run.py /app/workers/asr/run.py
+COPY --from=telemetry /opt/tf2-telemetry /opt/tf2-telemetry
+ENV PYTHONPATH=/opt/tf2-telemetry${PYTHONPATH:+:${PYTHONPATH}}
+# The deployment's nightly pod sets PYTHONPATH=/runtime/site, which replaces the ENV above, so the
+# image's own Python also finds the helper through a .pth file in its site-packages.
+RUN python3 -c "import site, sys; d = next(p for p in site.getsitepackages() if p in sys.path); open(d + '/tf2-telemetry.pth', 'w').write('/opt/tf2-telemetry\\n')" && \
+    env PYTHONPATH=/runtime/site python3 -c "import tf2_sentry"

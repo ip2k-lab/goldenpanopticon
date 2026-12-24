@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { browserBenchmark, installBenchmarkFetch } from './src/telemetry-benchmark.ts';
+const calls: [unknown, RequestInit | undefined][] = [];
+const native = async (input: unknown, init?: RequestInit) => { calls.push([input, init]); return new Response('{}'); };
+Object.assign(globalThis, { window: { fetch: native, __TF2_PERF__: { run: 'proof-window', stage: 75 } }, location: { origin: 'https://fixture.test', href: 'https://fixture.test/' } });
+assert.equal(browserBenchmark('different'), undefined);
+const context = browserBenchmark('proof-window')!;
+assert.equal(context.stage, 75);
+installBenchmarkFetch(context);
+const signal = new AbortController().signal;
+await window.fetch('/api/sessions', { cache: 'force-cache', signal });
+assert.equal(calls[0][1]?.cache, 'force-cache');
+assert.equal(calls[0][1]?.signal, signal);
+assert.equal(new Headers(calls[0][1]?.headers).get('x-tf2-perf-run'), 'proof-window');
+for (const url of ['https://thirdparty.test/api/sessions', '/assets/a.js', '/api/unknown']) await window.fetch(url);
+for (const [, init] of calls.slice(1)) assert.equal(new Headers(init?.headers).get('x-tf2-perf-run'), null);
+console.log('Benchmark fetch headers: trusted campaign, same-origin API, native cache/signal preserved');

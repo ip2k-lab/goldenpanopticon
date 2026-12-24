@@ -1,0 +1,291 @@
+{
+  "policy_version": "native-player-events-v2",
+  "provenance": {
+    "package": "tf-demo-parser",
+    "version": "0.7.2",
+    "crate_sha256": "6fa6a4f0b2248d6d098d8612eef8673186c4f630cbbe592ad752e0affc313ec0",
+    "schema_path": "src/demo/gameevent_gen.rs",
+    "schema_sha256": "e4bcca5dccc31fe6d0a55a17a8d30f5ba905acf0503c407bd7f9d4d0d4d95b78"
+  },
+  "schema1_names": [
+    "player_death",
+    "player_feign_death",
+    "player_team",
+    "player_spawn",
+    "player_changeclass",
+    "player_chargedeployed",
+    "teamplay_point_captured",
+    "teamplay_round_start",
+    "teamplay_round_win",
+    "rocket_jump",
+    "rocket_jump_landed",
+    "sticky_jump",
+    "sticky_jump_landed",
+    "object_destroyed",
+    "teamplay_capture_blocked"
+  ],
+  "descriptors": [
+    {
+      "native_name": "player_healed",
+      "fields": [
+        {
+          "name": "amount",
+          "kind": "Short"
+        },
+        {
+          "name": "healer",
+          "kind": "Short"
+        },
+        {
+          "name": "patient",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "patient",
+          "role": "patient"
+        },
+        {
+          "field": "healer",
+          "role": "healer"
+        }
+      ],
+      "evidence": "PlayerHealedEvent: patient and healer are the complete human roles; amount is a discarded scalar."
+    },
+    {
+      "native_name": "player_hurt",
+      "fields": [
+        {
+          "name": "allseecrit",
+          "kind": "Boolean"
+        },
+        {
+          "name": "attacker",
+          "kind": "Short"
+        },
+        {
+          "name": "bonuseffect",
+          "kind": "Byte"
+        },
+        {
+          "name": "crit",
+          "kind": "Boolean"
+        },
+        {
+          "name": "custom",
+          "kind": "Short"
+        },
+        {
+          "name": "damageamount",
+          "kind": "Short"
+        },
+        {
+          "name": "health",
+          "kind": "Short"
+        },
+        {
+          "name": "minicrit",
+          "kind": "Boolean"
+        },
+        {
+          "name": "showdisguisedcrit",
+          "kind": "Boolean"
+        },
+        {
+          "name": "userid",
+          "kind": "Short"
+        },
+        {
+          "name": "weaponid",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "attacker",
+          "role": "attacker"
+        },
+        {
+          "field": "userid",
+          "role": "victim"
+        }
+      ],
+      "evidence": "PlayerHurtEvent: attacker and injured userid; remaining fields are discarded damage/weapon/critical scalars. World or absent attacker is omitted privately."
+    },
+    {
+      "native_name": "player_builtobject",
+      "fields": [
+        {
+          "name": "index",
+          "kind": "Short"
+        },
+        {
+          "name": "object",
+          "kind": "Short"
+        },
+        {
+          "name": "userid",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "userid",
+          "role": "subject"
+        }
+      ],
+      "evidence": "PlayerBuiltObjectEvent/PlayerCarryObjectEvent/PlayerDropObjectEvent: acting builder carrying or placing their object; object is a closed kind and index its entity, not another human. Upgrade/removal semantics are excluded."
+    },
+    {
+      "native_name": "player_carryobject",
+      "fields": [
+        {
+          "name": "index",
+          "kind": "Short"
+        },
+        {
+          "name": "object",
+          "kind": "Short"
+        },
+        {
+          "name": "userid",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "userid",
+          "role": "subject"
+        }
+      ],
+      "evidence": "PlayerBuiltObjectEvent/PlayerCarryObjectEvent/PlayerDropObjectEvent: acting builder carrying or placing their object; object is a closed kind and index its entity, not another human. Upgrade/removal semantics are excluded."
+    },
+    {
+      "native_name": "player_dropobject",
+      "fields": [
+        {
+          "name": "index",
+          "kind": "Short"
+        },
+        {
+          "name": "object",
+          "kind": "Short"
+        },
+        {
+          "name": "userid",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "userid",
+          "role": "subject"
+        }
+      ],
+      "evidence": "PlayerBuiltObjectEvent/PlayerCarryObjectEvent/PlayerDropObjectEvent: acting builder carrying or placing their object; object is a closed kind and index its entity, not another human. Upgrade/removal semantics are excluded."
+    },
+    {
+      "native_name": "player_teleported",
+      "fields": [
+        {
+          "name": "builderid",
+          "kind": "Short"
+        },
+        {
+          "name": "dist",
+          "kind": "Float"
+        },
+        {
+          "name": "userid",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "userid",
+          "role": "traveller"
+        },
+        {
+          "field": "builderid",
+          "role": "builder"
+        }
+      ],
+      "evidence": "PlayerTeleportedEvent: traveller and teleporter builder are both required; distance is discarded. Missing builder is not absence evidence."
+    },
+    {
+      "native_name": "player_stunned",
+      "fields": [
+        {
+          "name": "big_stun",
+          "kind": "Boolean"
+        },
+        {
+          "name": "stunner",
+          "kind": "Short"
+        },
+        {
+          "name": "victim",
+          "kind": "Short"
+        },
+        {
+          "name": "victim_capping",
+          "kind": "Boolean"
+        }
+      ],
+      "roles": [
+        {
+          "field": "stunner",
+          "role": "stunner"
+        },
+        {
+          "field": "victim",
+          "role": "victim"
+        }
+      ],
+      "evidence": "PlayerStunnedEvent: both stunner and victim are required; remaining booleans are discarded."
+    },
+    {
+      "native_name": "controlpoint_starttouch",
+      "fields": [
+        {
+          "name": "area",
+          "kind": "Short"
+        },
+        {
+          "name": "player",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "player",
+          "role": "subject",
+          "id_basis": "one_based_entity_slot"
+        }
+      ],
+      "evidence": "CTriggerAreaCapture::StartTouch/EndTouch emits player=pOther->entindex() and area=point index. Require entity1..256 resolved only through current unique authoritative userinfo slot(entity-1); never userid. Area is discarded private context. Source: https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/server/trigger_area_capture.cpp"
+    },
+    {
+      "native_name": "controlpoint_endtouch",
+      "fields": [
+        {
+          "name": "area",
+          "kind": "Short"
+        },
+        {
+          "name": "player",
+          "kind": "Short"
+        }
+      ],
+      "roles": [
+        {
+          "field": "player",
+          "role": "subject",
+          "id_basis": "one_based_entity_slot"
+        }
+      ],
+      "evidence": "CTriggerAreaCapture::StartTouch/EndTouch emits player=pOther->entindex() and area=point index. Require entity1..256 resolved only through current unique authoritative userinfo slot(entity-1); never userid. Area is discarded private context. Source: https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/server/trigger_area_capture.cpp"
+    }
+  ]
+}

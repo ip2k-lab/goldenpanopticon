@@ -1,0 +1,33 @@
+{
+  "name": "@tf2voice/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "test": "npm run build && node test/compiled-runtime.mjs && node test/telemetry-runtime.mjs && node test/telemetry-profiling-runtime.mjs && node test/telemetry-span-guard-runtime.mjs && node test/profiling-preload-runtime.mjs && tsx --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^10.1.11",
+    "@sentry/node": "11.28.0",
+    "@sentry/profiling-node": "11.28.0",
+    "archiver": "^8.0.0",
+    "fastify": "^5.12.10",
+    "lru-cache": "^11.6.0",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@sentry/cli": "3.8.2",
+    "@types/archiver": "^8.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "readdir-glob": "^4.0.0"
+  }
+}

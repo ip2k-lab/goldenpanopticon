@@ -1,0 +1,5 @@
+# Test-only S3-compatible server for the media broker integration suite (CI).
+# Regenerate the lock with the command at the top of moto-requirements.txt.
+moto[s3]==5.2.6
+flask
+flask-cors

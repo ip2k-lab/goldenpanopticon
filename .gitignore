@@ -1,0 +1,13 @@
+__pycache__/
+node_modules/
+dist/
+target/
+.venv/
+*.dem
+*.wav
+*.sqlite*
+.env
+/sentry-artifacts/
+/.sentry-npm-cache/
+# Local SDK install for tools/telemetry/tf2_sentry.py (images use /opt/tf2-telemetry).
+tools/telemetry/site/

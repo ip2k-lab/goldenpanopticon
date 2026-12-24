@@ -1,0 +1,42 @@
+# Build context is the current reviewed source repository. Preserve the approved
+# combined gameplay + geometry runtime; native event analysis is a separate pin.
+ARG BASE_IMAGE
+FROM rust:1.91-bookworm@sha256:c1e5f19e773b7878c3f7a805dd00a495e747acbdc76fb2337a4ebf0418896b33 AS native
+RUN apt-get update && apt-get install -y --no-install-recommends libopus-dev=1.3.1-3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+ENV CARGO_BUILD_JOBS=2
+COPY extractor/Cargo.toml extractor/Cargo.lock ./
+COPY extractor/condition-policy.json ./condition-policy.json
+COPY extractor/src ./src
+COPY extractor/tests ./tests
+COPY extractor/tools ./tools
+RUN cargo test --locked && cargo build --release --locked --bin tf2-gameplay --bin tf2-chat && strip target/release/tf2-gameplay target/release/tf2-chat
+# Sentry SDK and OpenTelemetry exporter for tools/telemetry/tf2_sentry.py: the hash-locked
+# list, pure-Python wheels only, so the site works with any Python 3.11+ in the final image.
+FROM python:3.11-slim-trixie@sha256:cce12316475d7d56d605f76e1d811d0dc4e7227f2d4afd29951521264f504ff8 AS telemetry
+COPY tools/telemetry/requirements.txt /tmp/tf2-telemetry-requirements.txt
+RUN python3 -m pip install --no-cache-dir --disable-pip-version-check --no-deps --require-hashes \
+      --only-binary=:all: --implementation py --abi none --platform any --python-version 3.11 \
+      --target /opt/tf2-telemetry/site -r /tmp/tf2-telemetry-requirements.txt && \
+    chmod -R a+rX /opt/tf2-telemetry
+COPY --chmod=0644 tools/telemetry/tf2_sentry.py /opt/tf2-telemetry/tf2_sentry.py
+FROM ${BASE_IMAGE}
+USER root
+ARG GAMEPLAY_BINARY_SHA256
+RUN test -n "$GAMEPLAY_BINARY_SHA256" && \
+    printf '%s  /usr/local/bin/tf2-gameplay\n' "$GAMEPLAY_BINARY_SHA256" | sha256sum -c - && \
+    test "$MAP_CONTEXT_APPROVED_PARSER" = "$GAMEPLAY_BINARY_SHA256" && \
+    test -x /opt/map-context/source/workers/map_context/integration/gameplay-with-context.sh
+COPY --from=native /build/target/release/tf2-gameplay /usr/local/bin/tf2-player-events
+COPY --from=native /build/target/release/tf2-chat /usr/local/bin/tf2-chat
+COPY --chmod=0644 apps/gameplay/dispatch.py apps/gameplay/player_events.py apps/gameplay/condition_rises.py /app/
+COPY --from=telemetry /opt/tf2-telemetry /opt/tf2-telemetry
+ENV PYTHONPATH=/opt/tf2-telemetry${PYTHONPATH:+:${PYTHONPATH}}
+COPY --chmod=0755 workers/map_context/integration/gameplay-with-context.sh workers/map_context/integration/gameplay-stage.sh /opt/map-context/source/workers/map_context/integration/
+USER 1000:1000
+RUN test "$(id -u)" = 1000 && \
+    /usr/local/bin/tf2-player-events --help >/dev/null && \
+    /usr/local/bin/tf2-chat --help >/dev/null && \
+    python3 /app/dispatch.py --help >/dev/null && \
+    sha256sum /usr/local/bin/tf2-gameplay /usr/local/bin/tf2-player-events /usr/local/bin/tf2-chat /app/dispatch.py
+# Inherit the current reviewed009 entrypoint and geometry environment unchanged.

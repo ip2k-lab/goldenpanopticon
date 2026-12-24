@@ -1,0 +1,1 @@
+{"name":"tf2-private-publisher","private":true,"type":"module","scripts":{"test":"node --test --test-concurrency=1","test:condition-seals:pg":"node condition-seals-postgres.test.mjs --require-pg"},"dependencies":{"pg":"^8.16.3"}}

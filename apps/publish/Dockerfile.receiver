@@ -1,0 +1,8 @@
+# Canonical Docker Official Ubuntu 26.10 multi-architecture manifest, pulled 2026-11-16.
+FROM ubuntu:26.10@sha256:c4ca31b6e93261c5dd773826f789738a49e414ca04fc094b1ccd0f91e07329a2
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs npm ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/apps/publish
+COPY apps/publish/package.json apps/publish/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY apps/publish/*.mjs apps/publish/player-event-registry.json ./
+USER 1000:1000

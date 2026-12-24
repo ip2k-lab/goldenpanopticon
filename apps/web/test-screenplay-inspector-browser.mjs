@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless:true });
+const testBase = process.env.TEST_BASE_URL ?? "http://127.0.0.1:5197";
+try {
+  for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
+    const page = await browser.newPage({viewport, hasTouch:true});
+    const errors=[]; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`${testBase}/inspector-test.html`);
+    const log = () => page.evaluate(() => window.inspectorLog);
+    const first=page.locator('[data-word-key="synthetic-0:0"]');
+    await first.click(); assert.deepEqual(await log(), ['add:synthetic-0']);
+    await page.locator('[data-word-key="synthetic-0:1"]').click(); assert.deepEqual(await log(), ['add:synthetic-0','add:synthetic-0']);
+    await page.locator('.screenplay-voice').nth(1).locator('.screenplay-dialogue').click(); assert.equal((await log()).at(-1),'add:plain');
+    await first.focus(); await page.keyboard.press('Enter'); assert.equal((await log()).at(-1),'word:synthetic-0:0');
+    await first.click({modifiers:['Shift']}); assert.equal((await log()).at(-1),'choose');
+    await page.getByText('Toggle selection').click(); await first.click(); assert.equal((await log()).at(-1),'choose'); await page.getByText('Toggle selection').click();
+    await first.click({button:'right'}); await page.getByRole('menuitem',{name:'Details'}).click();
+    assert.equal(await page.getByRole('complementary',{name:'Line details'}).count(),1);
+    assert.equal(await page.getByText('Spoken time (est.)').count(),1);
+    assert.equal(await page.getByText('From round start').count(),1);
+    assert.equal(await page.getByText('Demo listing; not the exact speech time').count(),1);
+    assert.equal(await page.locator('a[href="#transcript?day=2026-01-02"]').count(),1);
+    assert.equal(await page.locator('dt').filter({hasText:/^Round$/}).locator('+ dd').textContent(),'2');
+    await page.getByRole('button',{name:'Play from “Alpha”'}).click(); assert.equal((await log()).at(-1),'word:synthetic-0:0');
+    await page.getByRole('button',{name:'Add line to cart'}).click(); assert.equal((await log()).at(-1),'add:synthetic-0');
+    await page.getByRole('button',{name:'Close details'}).click();
+    const beforeDrag = (await log()).length;
+    await first.evaluate(el => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await first.click(); assert.equal((await log()).length, beforeDrag, 'a noncollapsed text selection must not add a line');
+    await page.evaluate(() => getSelection().removeAllRanges());
+    const from = await first.boundingBox();
+    const to = await page.locator('[data-word-key="synthetic-0:1"]').boundingBox();
+    await page.mouse.move(from.x + 2, from.y + from.height / 2); await page.mouse.down();
+    await page.mouse.move(to.x + to.width - 2, to.y + to.height / 2, {steps: 12}); await page.mouse.up();
+    assert.equal((await log()).length, beforeDrag, 'dragging across the dialogue must not add a line');
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await first.dispatchEvent('pointerdown', {pointerType:'touch', clientX:40, clientY:80, bubbles:true});
+    await page.waitForTimeout(700);
+    await first.dispatchEvent('pointerup', {pointerType:'touch', clientX:40, clientY:80, bubbles:true});
+    await page.getByRole('menuitem',{name:'Details'}).click();
+    await page.getByRole('button',{name:'Close details'}).click();
+    assert.equal(await page.locator('.screenplay-source').count(),0);
+    assert.equal(await first.evaluate(el => getComputedStyle(el).textDecorationLine), 'none');
+    assert.equal(await page.locator('[data-word-key="synthetic-0:1"]').evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
+    const detailsControl = page.getByRole('button',{name:'Details for focused line'});
+    await page.getByText('Toggle selection').focus(); await page.keyboard.press('Tab');
+    assert.equal(await detailsControl.evaluate(el => el.matches(':focus-visible')), true);
+    assert.equal(await page.locator('.screenplay-voice').first().getAttribute('title'), '1:05 from demo start');
+    assert.deepEqual(errors,[]); await page.close();
+  }
+} finally { await browser.close(); }

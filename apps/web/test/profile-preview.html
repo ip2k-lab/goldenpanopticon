@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic speaker profile preview</title><div id="app"></div><script type="module">
+import { createApp, h } from 'vue';
+import SpeakerProfile from '../src/SpeakerProfile.vue';
+import SpeakerIdentity from '../src/SpeakerIdentity.vue';
+import '../src/style.css';
+const id='76561197960265729';
+const profile={steam_id:id,snapshot:'1',latest_name:'Synthetic Soldier with a long recorded alias',offset:0,alias_offset:0,next_alias_offset:null,first_seen:{name:'Synthetic Soldier with a long recorded alias',steam_id:null,recorded_at:null,basis:'recording_date_unknown'},clip_count:128,session_count:14,alias_count:3,aliases:[{name:'Synthetic Soldier with a long recorded alias',session_count:12,clip_count:100},{name:'A very long alias that wraps safely rather than colliding with its counts',session_count:2,clip_count:20},{name:'<synthetic escaped name>',session_count:1,clip_count:8}],sessions:[{demo_id:'synthetic-demo',map:'cp_synthetic_map',recorded_at:null,clip_count:80,transcript_href:'#transcript?demoId=synthetic-demo&highlightSteamId='+id},{demo_id:'synthetic-demo-2',map:null,recorded_at:'2026-11-01T20:00:00Z',clip_count:48,transcript_href:'#transcript?demoId=synthetic-demo-2&highlightSteamId='+id}],next_offset:null};
+window.fetch=async()=>new Response(JSON.stringify(profile),{headers:{'content-type':'application/json'}});
+createApp({render:()=>h('main',{style:{maxWidth:'440px',padding:'24px',margin:'0 auto'}},[h(SpeakerProfile,{speakerId:id}),h('section',[h('h2','Unknown identity fallback'),h(SpeakerIdentity,{name:'Anonymous synthetic speaker'})])])}).mount('#app');
+</script></html>

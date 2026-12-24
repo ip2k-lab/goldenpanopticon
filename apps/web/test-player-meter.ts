@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { meterBars, meterLevel } from './src/player-meter.ts';
+assert.equal(meterBars(0, 24), 0, 'zero players shows no bars');
+assert.equal(meterBars(1, 24), 1, 'any player shows one bar');
+assert.equal(meterBars(24, 24), 5, 'the busiest session is full');
+assert.equal(meterBars(20, 24), 5, 'above 80% of the busiest is full');
+assert.equal(meterBars(19, 24), 4);
+assert.equal(meterBars(12, 24), 3);
+assert.equal(meterBars(30, 24), 5, 'never more than five bars');
+for (const [value, scale] of [[null, 24], [undefined, 24], [5, null], [5, 0], [Number.NaN, 24]] as const) assert.equal(meterBars(value, scale), null);
+assert.deepEqual([0, 1, 2, 3, 4, 5].map(meterLevel), ['low', 'low', 'low', 'mid', 'high', 'high']);

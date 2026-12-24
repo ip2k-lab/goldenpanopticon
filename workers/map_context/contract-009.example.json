@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "method_revision": "bsp-world-rays-v1",
+  "generation": 1,
+  "generation_basis": "independent_map_context_ledger",
+  "implementation_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "input_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "source": {
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "gameplay_generation": 7,
+    "gameplay_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "asset": {
+    "map": "synthetic_map",
+    "bsp_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "bsp_version": 20,
+    "map_revision": 1,
+    "map_hash_hex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "map_hash_algorithm": "source_lumps_1_63_md5_empirical",
+    "asset_match": "geometry_hash_match",
+    "entity_lump_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "entity_lump_authenticated": false
+  },
+  "events": [
+    {
+      "event_id": "raw_12",
+      "demo_tick": 100,
+      "location": {"x": 0, "y": 0, "z": 0, "basis": "player_entity_sendprops", "xy_tick": 99, "z_tick": 100},
+      "environment": {"value": "EXT", "basis": "actor_bsp_geometry", "confidence": 0.85},
+      "landmark": {
+        "kind": "control_point", "index": 0, "basis": "actor_bsp_landmark",
+        "distance_units": 120, "confidence": 0.55, "line_of_sight": true,
+        "entity_lump_authenticated": false
+      },
+      "evidence": {
+        "status": "estimated", "rule": "direct_overhead_sky", "sky_rays": 9,
+        "blocked_rays": 0, "missing_rays": 0, "floor_distance_units": 48,
+        "eye_height_units": 48, "trace_scope": "static_world_brushes"
+      }
+    }
+  ],
+  "summary": {
+    "total_events": 1, "eligible_positions": 1, "INT": 0, "EXT": 1,
+    "unknown": 0, "landmarks": 1, "rules": {"direct_overhead_sky": 1}
+  }
+}

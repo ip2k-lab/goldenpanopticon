@@ -1,0 +1,33 @@
+{
+  "valid": [
+    "https://papers.example.invalid",
+    "https://papers.example.invalid:8443",
+    "https://127.0.0.1",
+    "https://[2001:db8::1]:8443"
+  ],
+  "invalid": [
+    null,
+    "",
+    "https://papers.example.invalid/",
+    "https://PAPERS.example.invalid",
+    "https://papers.example.invalid:443",
+    "https://papers.example.invalid:0",
+    "https://papers.example.invalid:65536",
+    "http://papers.example.invalid",
+    "//papers.example.invalid",
+    "https://user:pass@papers.example.invalid",
+    "https://papers.example.invalid/path",
+    "https://papers.example.invalid?value=1",
+    "https://papers.example.invalid#fragment",
+    "https://papers.example.invalid\\other",
+    " https://papers.example.invalid",
+    "https://papers.example.invalid\n",
+    "https://127.1",
+    "https://[2001:0db8::1]:8443",
+    "https://foo%2eexample.invalid",
+    "https://0x7f000001",
+    "https://127.0.0.1.",
+    "https://foo.123",
+    "https://bad_host.example.invalid"
+  ]
+}

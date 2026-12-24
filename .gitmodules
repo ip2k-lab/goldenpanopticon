@@ -1,0 +1,4 @@
+[submodule "extractor"]
+	path = extractor
+	url = https://github.com/ip2k-lab/tf2-demo-extractor.git
+	branch = main
