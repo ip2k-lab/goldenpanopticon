@@ -43,7 +43,7 @@ npm test --prefix apps/web
 npm run dev --prefix apps/web
 ```
 
-The pages load without an API, but there's no archive data in this repository, so they are empty.
+The pages open without an API, but this repository has no archive data, so the lists say they couldn't load.
 [PUBLIC_ORIGIN.md](PUBLIC_ORIGIN.md) explains the site address setting and how to build the
 container. `.github/workflows/checks.yml` shows how to run every test, including the ones that
 need PostgreSQL.
