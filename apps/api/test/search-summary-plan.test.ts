@@ -58,7 +58,7 @@ test('a failed summary rolls back, and a failed rollback discards its connection
 });
 
 
-test('ordered text pages use the local hint and retain ordinary ID and negative-only lookups', async () => {
+test('ordered text pages use the local hint and retain ordinary ID lookups', async () => {
   const page = fixture("'synthetic'");
   await page.catalog.search('1', { q: 'synthetic' }, 'cursor', 101);
   assert(page.calls.includes('SET LOCAL enable_nestloop = off'));
@@ -68,34 +68,35 @@ test('ordered text pages use the local hint and retain ordinary ID and negative-
   assert.equal(page.released(), false);
 
   const small = fixture("'synthetic'");
-  await small.catalog.search('1', { q: 'synthetic' }, '', 31);
-  assert(!small.calls.includes('connect'));
+  await small.catalog.search('1', { q: 'synthetic' }, '', 2);
+  assert(small.calls.includes('SET LOCAL enable_nestloop = off'), 'a small limit does not make the default plan safe');
   const selected = fixture("'synthetic'");
   await selected.catalog.search('1', { q: 'synthetic' }, '', 1, ['clip']);
   assert(!selected.calls.includes('connect'));
   const negative = fixture('T');
   await negative.catalog.search('1', { q: '-synthetic' }, '', 101);
   assert(!negative.calls.includes('SET LOCAL enable_nestloop = off'));
+  assert(negative.calls.includes('SET LOCAL enable_sort = off'), 'excluded words alone match nearly everything');
 });
 
-test('the ordered index plan applies to large unfiltered first pages only', async () => {
-  const first = fixture('');
-  await first.catalog.search('1', {}, '', 101);
-  assert.deepEqual(first.calls, [
-    'connect', 'BEGIN READ ONLY', 'SET LOCAL enable_sort = off', 'SET LOCAL jit = off',
-    'SELECT * FROM serve.clips WHERE snapshot_id = $1 ORDER BY clip_id LIMIT $2', 'COMMIT',
-  ]);
-  assert.equal(first.released(), false);
-
+test('the ordered index plan applies to every unfiltered page, whatever its size or cursor', async () => {
+  for (const [after, limit] of [['', 2], ['', 31], ['', 101], ['cursor', 2], ['cursor', 101]] as const) {
+    const f = fixture('');
+    await f.catalog.search('1', {}, after, limit);
+    assert.deepEqual(f.calls, [
+      'connect', 'BEGIN READ ONLY', 'SET LOCAL enable_sort = off', 'SET LOCAL jit = off',
+      `SELECT * FROM serve.clips WHERE snapshot_id = $1${after ? ' AND clip_id > $2' : ''} ORDER BY clip_id LIMIT $${after ? 3 : 2}`,
+      'COMMIT',
+    ]);
+    assert.equal(f.released(), false);
+  }
   const ordinary = fixture('');
-  await ordinary.catalog.search('1', {}, 'cursor', 101);
-  await ordinary.catalog.search('1', {}, '', 31);
+  await ordinary.catalog.search('1', { map: 'synthetic' }, '', 2);
   await ordinary.catalog.search('1', { map: 'synthetic' }, '', 101);
   await ordinary.catalog.search('1', {}, '', 100, ['clip']);
   await ordinary.catalog.summary('1', {});
   assert(!ordinary.calls.includes('connect'));
 });
-
 
 test('unfiltered totals read current publication metadata while selected clips retain source predicates',async()=>{
  const f=fixture('');

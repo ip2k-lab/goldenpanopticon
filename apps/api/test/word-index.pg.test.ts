@@ -78,18 +78,27 @@ test('indexed cloud and postings preserve scoped counts, sealed transcript proof
    const p=predicate('17',{q:query});
    const expected: pg.QueryResultRow[]=(await reader.query(`SELECT * FROM serve.clips WHERE ${p.text} ORDER BY clip_id LIMIT 101`,p.values)).rows;
    const totals: {count:number;bytes:number}=(await reader.query(`SELECT count(*)::integer count,coalesce(sum(audio_bytes),0)::float8 bytes FROM serve.clips WHERE ${p.text}`,p.values)).rows[0];
-   assert.deepEqual(await catalog.firstTextPage('17',query,101),{rows:expected,...totals},'native semantics and complete ordered DTO: '+query);
+   assert.deepEqual(await catalog.textPage('17',query,'',101),{rows:expected,...totals},'native semantics and complete ordered DTO: '+query);
+   assert.deepEqual(await catalog.textPage('17',query,'zzzz',101),{rows:[],...totals},'an empty later page keeps the totals: '+query);
+   // Small and later pages: the same rows, order and whole-search totals.
+   const all: pg.QueryResultRow[]=(await reader.query(`SELECT * FROM serve.clips WHERE ${p.text} ORDER BY clip_id`,p.values)).rows;
+   for(const limit of [2,31,101])for(const at of [undefined,0,Math.floor(all.length/2),all.length-1]){
+    if(at!==undefined&&!all[at])continue;
+    const after=at===undefined?'':all[at].clip_id,rows=all.slice(at===undefined?0:at+1).slice(0,limit);
+    assert.deepEqual(await catalog.textPage('17',query,after,limit),{rows,...totals},`${query} limit ${limit} after ${at}`);
+    assert.deepEqual(await catalog.search('17',{q:query},after,limit),rows,`fallback ${query} limit ${limit} after ${at}`);
+   }
   }
   assert.equal((await reader.query('SHOW enable_nestloop')).rows[0].enable_nestloop,planBefore);
   assert.equal((await reader.query('SHOW jit')).rows[0].jit,jitBefore);
   assert.equal((await reader.query('SELECT count(*)::integer n FROM serve.search_recordings')).rows[0].n,searchRows().length);
   await admin.query('INSERT INTO public.excluded VALUES($1)',[steam]);
   assert.equal((await reader.query('SELECT FROM serve.search_recordings')).rowCount,0,'tightening policy hides the whole old generation');
-  await assert.rejects(catalog.firstTextPage('17','the',101),/publication unavailable/);
+  assert.equal(await catalog.textPage('17','the','',101),undefined,'a hidden index is reported, never read as no matches');
   await admin.query('DELETE FROM public.excluded');
-  assert.equal((await catalog.firstTextPage('17','the',101)).count,unknowns.length,'loosening restores current generation');
+  assert.equal((await catalog.textPage('17','the','',101))?.count,unknowns.length,'loosening restores current generation');
   await admin.query('REVOKE SELECT ON serve.search_recordings FROM tf2_api');
-  await assert.rejects(catalog.firstTextPage('17','the',101),/permission denied/);
+  await assert.rejects(catalog.textPage('17','the','',101),/permission denied/);
   await admin.query('GRANT SELECT ON serve.search_recordings TO tf2_api');
   const forgedSearch=payload();forgedSearch.search_content_sha256='f'.repeat(64);
   await assert.rejects(install(forgedSearch),/Search content mismatch/);
@@ -145,7 +154,7 @@ test('indexed cloud and postings preserve scoped counts, sealed transcript proof
   await admin.query('REVOKE SELECT ON serve.word_frequencies FROM tf2_api');await assert.rejects(selected.assertCurrent(),/expired/);await admin.query('GRANT SELECT ON serve.word_frequencies TO tf2_api');
   assert.equal((await admin.query("SELECT has_table_privilege('tf2_api','origin_private.word_postings','SELECT') AS raw")).rows[0].raw,false);
   assert.equal((await admin.query("SELECT has_table_privilege('tf2_api','origin_private.search_recordings','SELECT') AS raw")).rows[0].raw,false);
-  await admin.query('UPDATE public.live SET active=false');await assert.rejects(catalog.firstTextPage('17','the',101),/publication unavailable/);await assert.rejects(selected.assertCurrent(),/expired/);await assert.rejects(publishedWordCloud(reader,'17',{steamId:steam}),/not ready/);
+  await admin.query('UPDATE public.live SET active=false');assert.equal(await catalog.textPage('17','the','',101),undefined);await assert.rejects(selected.assertCurrent(),/expired/);await assert.rejects(publishedWordCloud(reader,'17',{steamId:steam}),/not ready/);
  }finally{await reader?.end();await admin.end();await root.query('DROP DATABASE '+name+'');await root.end()}
 });
 

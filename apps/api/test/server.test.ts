@@ -863,18 +863,19 @@ test('administrative benchmark mode admits simultaneous exports from one client'
   } finally { release(); await app.close(); }
 });
 
-test('large first text pages use exact totals and still verify the current policy', async () => {
+test('every text-only page uses exact totals and still verifies the current policy', async () => {
   const {catalog, rows} = fixture();
   let epoch = 'initial';
-  let combined = 0;
+  const pages: [string, number][] = [];
   const app = buildServer({
     ...catalog,
     policy: async () => epoch,
-    firstTextPage: async (_snapshot, query, limit) => {
-      combined++;
+    textPage: async (_snapshot, query, after, limit) => {
+      pages.push([after, limit]);
       if (query === 'withdraw') epoch = 'changed';
+      if (query === 'unpublished') return undefined;
       if (query === 'empty') return { rows: [], count: 0, bytes: 0 };
-      return { rows: rows.slice(0, limit), count: rows.length, bytes: 5040 };
+      return { rows: rows.filter((row) => row.clip_id > after).slice(0, limit), count: rows.length, bytes: 5040 };
     },
   }, memoryMedia(), secret);
   try {
@@ -888,11 +889,16 @@ test('large first text pages use exact totals and still verify the current polic
     assert.equal(next.clips.length, 5);
     assert.equal(next.count, 105);
     assert.equal(next.next, null);
+    assert.equal((await app.inject('/api/search?q=medic&limit=1')).json().clips.length, 1);
+    assert.deepEqual(pages, [['', 101], [page.clips[99].clip_id, 101], ['', 2]]);
     await app.inject('/api/search?q=medic&map=other&limit=100');
-    await app.inject('/api/search?q=medic&limit=30');
-    assert.equal(combined, 1);
+    assert.equal(pages.length, 3, 'other filters use the ordinary search');
     const empty = (await app.inject('/api/search?q=empty&limit=100')).json();
     assert.deepEqual([empty.clips, empty.count, empty.bytes, empty.next], [[], 0, 0, null]);
+    const unpublished = await app.inject('/api/search?q=unpublished&limit=1');
+    assert.equal(unpublished.statusCode, 200);
+    assert.deepEqual(unpublished.json().clips.map((clip: { clip_id: string }) => clip.clip_id), [rows[0].clip_id],
+      'a hidden index falls back to the ordinary search');
     assert.equal((await app.inject('/api/search?q=withdraw&limit=100')).statusCode, 409);
   } finally {
     await app.close();

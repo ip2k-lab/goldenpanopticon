@@ -58,9 +58,10 @@ export interface Catalog {
   /** Newest spoken line first; unknown dates and demo times sort last. */
   newest?(snapshot: string, filters: Filters, after: NewestKey | undefined, limit: number): Promise<NewestRow[]>;
   retainedClip?(snapshot: string, filters: Filters, id: string): Promise<Clip | undefined>;
-  firstTextPage?(snapshot: string, query: string, limit: number): Promise<{
+  /** One text-only page with exact totals; undefined while no search index is published. */
+  textPage?(snapshot: string, query: string, after: string, limit: number): Promise<{
     rows: Clip[]; count: number; bytes: number;
-  }>;
+  } | undefined>;
   suggest?(snapshot: string, kind: SuggestionKind, prefix: string): Promise<string[]>;
   summary(
     snapshot: string,
@@ -148,10 +149,7 @@ export class PgCatalog implements Catalog {
     const p = predicate(s, f, after, ids);
     p.values.push(limit);
     const sql = `SELECT * FROM serve.clips WHERE ${p.text} ORDER BY clip_id LIMIT $${p.values.length}`;
-    // At up to 30 requested rows plus the lookahead, the ordinary plan
-    // can stop on the clip ID index before a full match set is needed.
-    if (limit <= 31) return (await this.pool.query(sql, p.values)).rows;
-    return (await this.plannedQuery(sql, p.values, f, ids, after ? 'later' : 'first')).rows;
+    return (await this.plannedQuery(sql, p.values, f, ids, true)).rows;
   }
   async newest(s: string, f: Filters, after: NewestKey | undefined, limit: number): Promise<NewestRow[]> {
     const p = newestPredicate(s, f, after);
@@ -185,30 +183,40 @@ export class PgCatalog implements Catalog {
     );
     return result.rows[0];
   }
-  async firstTextPage(snapshot: string, query: string, limit: number) {
-    // Count narrow native-search rows, then hydrate only the bounded page from
-    // the protected source. The selected generation is current-parent gated.
-    const filters = { q: query };
-    const result = await this.plannedQuery(
-      `WITH matches AS MATERIALIZED (
-        SELECT clip_id,audio_bytes FROM serve.search_recordings WHERE snapshot_id=$1
-        AND search_vector @@ websearch_to_tsquery('simple',normalize($2,NFKC))
-       ), page AS MATERIALIZED (
-        SELECT clip_id,(count(*) OVER ())::integer AS match_count,
-          coalesce(sum(audio_bytes) OVER (),0)::float8 AS match_bytes
-        FROM matches ORDER BY clip_id LIMIT $3
-       ) SELECT c.*,p.match_count,p.match_bytes FROM serve.clips c JOIN page p USING(clip_id)
-       WHERE c.snapshot_id=$1 AND c.clip_id=ANY(ARRAY(SELECT clip_id FROM page)) ORDER BY c.clip_id`,
-      [snapshot, query, limit], filters, undefined, 'first',
-    );
-    if (!result.rows.length && !(await this.pool.query(
-      'SELECT FROM serve.word_indexes WHERE snapshot_id=$1', [snapshot],
-    )).rowCount) throw new HttpError(503, 'Search publication unavailable');
-    const matches = result.rows as (Clip & { match_count: number; match_bytes: number })[];
+  async textPage(snapshot: string, query: string, after: string, limit: number) {
+    // Match and total narrow native-search rows, then hydrate only the bounded
+    // page from the protected source. The selected generation is current-parent
+    // gated. Totals cover every match; only the page is bounded by the cursor.
+    // One statement reads the index's visibility with its rows, so an index
+    // published or hidden meanwhile is never read as "no matches".
+    const { rows } = await this.readOnly(async (client) => {
+      await client.query('SET LOCAL enable_nestloop = off');
+      await client.query('SET LOCAL jit = off');
+      return client.query(
+        `WITH matches AS MATERIALIZED (
+          SELECT clip_id,audio_bytes FROM serve.search_recordings WHERE snapshot_id=$1
+          AND search_vector @@ websearch_to_tsquery('simple',normalize($2,NFKC))
+         ), totals AS MATERIALIZED (
+          SELECT count(*)::integer AS match_count,coalesce(sum(audio_bytes),0)::float8 AS match_bytes,
+            EXISTS(SELECT FROM serve.word_indexes WHERE snapshot_id=$1) AS index_published
+          FROM matches
+         ), page AS MATERIALIZED (
+          SELECT clip_id FROM matches WHERE clip_id > $3 ORDER BY clip_id LIMIT $4
+         ) SELECT c.*,t.match_count,t.match_bytes,t.index_published FROM totals t LEFT JOIN (
+          SELECT * FROM serve.clips WHERE snapshot_id=$1 AND clip_id=ANY(ARRAY(SELECT clip_id FROM page))
+         ) c ON true ORDER BY c.clip_id`,
+        [snapshot, query, after, limit],
+      );
+    }) as { rows: (Clip & { match_count: number; match_bytes: number; index_published: boolean })[] };
+    // A policy change hides the index until the next publication. The caller
+    // then searches serve.clips, which applies the live policy.
+    if (!rows[0].index_published) return undefined;
     return {
-      rows: matches.map(({ match_count, match_bytes, ...clip }) => clip),
-      count: matches[0]?.match_count ?? 0,
-      bytes: matches[0]?.match_bytes ?? 0,
+      // The totals row stands alone, with a null clip, when the page is empty.
+      rows: rows.filter((row) => row.clip_id !== null)
+        .map(({ match_count, match_bytes, index_published, ...clip }) => clip),
+      count: rows[0].match_count,
+      bytes: rows[0].match_bytes,
     };
   }
   async suggest(snapshot: string, kind: SuggestionKind, prefix: string) {
@@ -238,28 +246,30 @@ export class PgCatalog implements Catalog {
     const sql = `SELECT count(*)::integer AS count, coalesce(sum(audio_bytes),0)::float8 AS bytes FROM serve.clips WHERE ${p.text}`;
     return (await this.plannedQuery(sql, p.values, f, ids)).rows[0];
   }
-  private async plannedQuery(sql: string, values: unknown[], f: Filters, ids?: string[], page?: 'first' | 'later') {
+  /** `page` marks a clip ID ordered, limited read, as opposed to a total. */
+  private async plannedQuery(sql: string, values: unknown[], f: Filters, ids?: string[], page = false) {
     const keys = Object.keys(f);
-    const orderedIndex = page === 'first' && keys.length === 0;
+    const unfilteredPage = page && keys.length === 0;
     const textOnly = Boolean(f.q) && keys.length === 1;
-    if (ids || (!orderedIndex && !textOnly)) return this.pool.query(sql, values);
+    if (ids || (!unfilteredPage && !textOnly)) return this.pool.query(sql, values);
     return this.readOnly(async (client) => {
-      if (orderedIndex) {
-        // Stop on the clip ID index at the page limit. The default plan can
-        // collect and sort every visible recording before returning page one.
-        await client.query('SET LOCAL enable_sort = off');
-        await client.query('SET LOCAL jit = off');
-      } else {
-        const tree = (await client.query(
+      const tree = textOnly
+        ? (await client.query(
           "SELECT querytree(websearch_to_tsquery('simple', normalize($1,NFKC))) AS tree",
           [f.q],
-        )).rows[0].tree as string;
-        if (tree && tree !== 'T') {
-          await client.query('SET LOCAL enable_nestloop = off');
-          // The join hint can inflate plan costs enough to trigger LLVM
-          // compilation even for a summary over a handful of clips.
-          await client.query('SET LOCAL jit = off');
-        }
+        )).rows[0].tree as string
+        : 'T';
+      if (tree === 'T' && page) {
+        // No filter, or only excluded words: nearly every recording matches, so
+        // walk the clip ID index and stop at the limit. At any limit the default
+        // plan can collect and sort every visible recording first.
+        await client.query('SET LOCAL enable_sort = off');
+        await client.query('SET LOCAL jit = off');
+      } else if (tree && tree !== 'T') {
+        await client.query('SET LOCAL enable_nestloop = off');
+        // The join hint can inflate plan costs enough to trigger LLVM
+        // compilation even for a summary over a handful of clips.
+        await client.query('SET LOCAL jit = off');
       }
       return client.query(sql, values);
     });

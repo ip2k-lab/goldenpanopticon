@@ -57,7 +57,7 @@ test(
           const baseline = (await pool.query(sql, page.values)).rows;
           const catalog = new PgCatalog(pool, syntheticFixtureAuthority(pool));
           assert.deepEqual(await catalog.search(current.snapshot_id, filters, cursor, 101), baseline);
-          // Published first-page parity is exercised by word-index.pg.test.ts
+          // Published text-page parity is exercised by word-index.pg.test.ts
           // against an installed current search generation, including unknown clips.
         }
         assert.equal((await pool.query('SHOW enable_nestloop')).rows[0].enable_nestloop, beforePlan);

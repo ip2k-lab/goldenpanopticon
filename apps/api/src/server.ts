@@ -167,7 +167,7 @@ export function buildServer(catalog: Catalog, media: Media, secret: string, auth
       }
       let rows: Clip[];
       let next: string | null = null;
-      let firstTextPage: Awaited<ReturnType<NonNullable<Catalog['firstTextPage']>>> | undefined;
+      let textPage: Awaited<ReturnType<NonNullable<Catalog['textPage']>>>;
       if (b.order === 'newest') {
         if (!catalog.newest) throw new HttpError(400, 'Order unavailable');
         const page = await catalog.newest(b.snapshot, b.filters, cursor && newestKey(cursor.key), q.limit + 1);
@@ -177,14 +177,14 @@ export function buildServer(catalog: Catalog, media: Media, secret: string, auth
         if (cursor && typeof cursor.after !== 'string')
           throw new HttpError(400, 'Cursor does not match search');
         const after = (cursor?.after as string | undefined) ?? '';
-        firstTextPage = !after && q.limit > 30 && b.filters.q && Object.keys(b.filters).length === 1
-          ? await catalog.firstTextPage?.(b.snapshot, b.filters.q, q.limit + 1)
+        textPage = b.filters.q && Object.keys(b.filters).length === 1
+          ? await catalog.textPage?.(b.snapshot, b.filters.q, after, q.limit + 1)
           : undefined;
-        rows = firstTextPage?.rows ?? await catalog.search(b.snapshot, b.filters, after, q.limit + 1);
+        rows = textPage?.rows ?? await catalog.search(b.snapshot, b.filters, after, q.limit + 1);
         if (rows.length > q.limit) next = token.sign({ bound: b, after: rows[q.limit - 1].clip_id });
         rows.splice(q.limit);
       }
-      const { count, bytes } = firstTextPage ?? await catalog.summary(b.snapshot, b.filters);
+      const { count, bytes } = textPage ?? await catalog.summary(b.snapshot, b.filters);
       if (b.epoch !== (await catalog.policy()))
         throw new HttpError(409, 'Archive policy changed; run a new search');
       return {
