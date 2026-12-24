@@ -13,7 +13,6 @@ import { PgScreenplayCatalog, type Entry } from '../src/screenplay-catalog.js';
 import { PgTranscriptCatalog } from '../src/transcript-catalog.js';
 import { isPlayerAction, playerActionRoles } from '../src/screenplay-player-events.js';
 import { registerScreenplayRoutes } from '../src/screenplay.js';
-import { readOnlyNoJitQuery } from '../src/database-pool.js';
 
 const url = process.env.SCREENPLAY_PLAYER_EVENTS_TEST_DATABASE_URL;
 const steam = '76561198000000000', other = '76561198000000001';
@@ -167,23 +166,23 @@ test('real012+013: original7/touch provenance, mixed chronology, scopes, retaine
       await client.query('COMMIT');
       fixtureCommitted = true;
       const readerUrl = new URL(url!); readerUrl.username = role; readerUrl.password = password;
-      readerPool = new pg.Pool({connectionString:readerUrl.toString(),max:1,options:'-c statement_timeout=5000 -c max_parallel_workers_per_gather=0'});
+      // This fixture checks rows and grants, not plans. Compiling its many small
+      // queries costs far more than running them and can pass 5 s on a slow runner.
+      readerPool = new pg.Pool({connectionString:readerUrl.toString(),max:1,options:'-c statement_timeout=5000 -c max_parallel_workers_per_gather=0 -c jit=off'});
       assert.equal((await readerPool.query('SELECT current_user AS name,session_user AS login')).rows[0].login,role);
       assert.equal((await readerPool.query('SELECT current_user AS name')).rows[0].name,role);
       const catalog = new PgScreenplayCatalog(readerPool), transcript = new PgTranscriptCatalog(readerPool, syntheticFixtureAuthority(readerPool));
       let lookupChecks=0,navigationChecks=0;
       const assertLookupParity = async () => {
         if (!await catalog.playerEventsAvailable()) return;
-        // These whole-view comparisons exist only here. Compiling them costs far
-        // more than running them, and can pass the 5 s limit on a slow runner.
         const columns='snapshot_id,demo_id,event_id,source_ordinal,native_name,demo_tick,demo_time_ms,time_basis,recorded_at,recorded_at_basis,participants';
         for(const snapshot of ['11','12'])for(const speaker of [steam,other,'76561198000000002']){
           const before=`SELECT ${columns} FROM serve.player_events WHERE snapshot_id=$1 AND participants @> jsonb_build_array(jsonb_build_object('steam_id',$2::text))`;
           const after=`SELECT ${columns} FROM serve.player_event_memberships WHERE snapshot_id=$1 AND participant_steam_id=$2::text`;
-          assert.equal((await readOnlyNoJitQuery(readerPool!,`SELECT count(*)::int AS differences FROM ((${before} EXCEPT ALL ${after}) UNION ALL (${after} EXCEPT ALL ${before})) difference`,[snapshot,speaker])).rows[0].differences,0);lookupChecks++;
+          assert.equal((await readerPool!.query(`SELECT count(*)::int AS differences FROM ((${before} EXCEPT ALL ${after}) UNION ALL (${after} EXCEPT ALL ${before})) difference`,[snapshot,speaker])).rows[0].differences,0);lookupChecks++;
         }
-        assert.equal((await readOnlyNoJitQuery(readerPool!,`WITH before_rows AS (SELECT DISTINCT snapshot_id,demo_id,recorded_at FROM serve.player_events),after_rows AS (SELECT * FROM serve.player_event_sessions)
-          SELECT count(*)::int AS n FROM ((SELECT * FROM before_rows EXCEPT ALL SELECT * FROM after_rows) UNION ALL (SELECT * FROM after_rows EXCEPT ALL SELECT * FROM before_rows)) difference`,[])).rows[0].n,0);
+        assert.equal((await readerPool!.query(`WITH before_rows AS (SELECT DISTINCT snapshot_id,demo_id,recorded_at FROM serve.player_events),after_rows AS (SELECT * FROM serve.player_event_sessions)
+          SELECT count(*)::int AS n FROM ((SELECT * FROM before_rows EXCEPT ALL SELECT * FROM after_rows) UNION ALL (SELECT * FROM after_rows EXCEPT ALL SELECT * FROM before_rows)) difference`)).rows[0].n,0);
       };
       const assertNavigationParity = async () => {
         for(const snapshot of ['11','12'])for(const scope of [{demoId:'alpha'},{steamId:steam,sides:true},{steamId:other,sides:true,day:'2026-01-02'}])for(const showEvents of [false,true]){
