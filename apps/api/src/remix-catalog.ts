@@ -137,8 +137,8 @@ export class PgRemixCatalog implements RemixCatalog {
       // Selective searches retain their indexed plan. The empty legacy picker
       // avoids one word probe per clip; settings expire at transaction end.
       if (!q) await client.query('SET LOCAL enable_nestloop=off');
-      // Protected picker views can carry inflated disabled-loop costs. LLVM
-      // compilation then dominates even tiny results; keep it off for every
+      // Protected picker views carry inflated cost estimates, so LLVM
+      // compilation can dominate even tiny results. Keep it off for every
       // picker query, local to this transaction.
       await client.query('SET LOCAL jit=off');
       const rows = (await client.query(sql, values)).rows;
