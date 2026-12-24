@@ -37,6 +37,17 @@ test('remix pickers disable JIT inside their transaction for summary and legacy 
   }
 });
 
+test('word cloud pickers disable JIT before their read, with and without a search', async () => {
+  for (const summary of [true, false]) for (const search of ['', 'Synthetic']) {
+    const f = fixture(summary);
+    await f.catalog.speakers('1', search, 12, 'cloud');
+    const setting = f.calls.indexOf('SET LOCAL jit=off');
+    const read = f.calls.findIndex(sql => sql.includes('FROM serve.clips c WHERE c.snapshot_id=$1'));
+    assert(setting > 0 && setting < read);
+    assert.equal(f.calls.at(-1), 'COMMIT');
+  }
+});
+
 test('a failed picker rolls back its local settings and discards a connection only if rollback fails', async () => {
   for (const failRollback of [false, true]) {
     const f = fixture(true, true, failRollback);
