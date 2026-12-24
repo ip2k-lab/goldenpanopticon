@@ -37,9 +37,9 @@
     "test:telemetry-errors:browser": "node test-telemetry-errors-browser.mjs"
   },
   "dependencies": {
-    "@sentry/vue": "11.28.0",
+    "@sentry/vue": "11.29.0",
     "@vuepic/vue-datepicker": "14.1.0",
-    "@zip.js/zip.js": "^2.27.0",
+    "@zip.js/zip.js": "^2.28.0",
     "jspdf": "^4.2.1",
     "papaparse": "^5.7.2",
     "vue": "^3.5.48",
@@ -50,7 +50,7 @@
     "@vitejs/plugin-vue": "^6.1.2",
     "pdfkit": "0.20.2",
     "typescript": "^5.9.0",
-    "vite": "^8.4.4",
-    "vue-tsc": "^3.4.3"
+    "vite": "^8.4.5",
+    "vue-tsc": "^3.4.4"
   }
 }
